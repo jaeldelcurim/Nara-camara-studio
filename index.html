@@ -24,7 +24,9 @@
       background: #050505;
     }
 
-    canvas#snapCanvas {
+    /* Canvas oculto donde Snap renderiza y canvas visible con filtro estético aplicado */
+    #snapRawCanvas { display: none; }
+    canvas#displayCanvas {
       width: 100%;
       height: 100%;
       object-fit: cover;
@@ -73,15 +75,43 @@
     .bottom-controls {
       position: absolute;
       bottom: 0; left: 0; right: 0;
-      padding: 12px 10px 26px;
-      background: linear-gradient(to top, rgba(0,0,0,0.88) 65%, transparent);
+      padding: 10px 10px 24px;
+      background: linear-gradient(to top, rgba(0,0,0,0.9) 70%, transparent);
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 14px;
+      gap: 10px;
       z-index: 10;
     }
 
+    /* Fila 1: Filtros estéticos (color/piel/glam) */
+    .beauty-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      max-width: 100%;
+      padding: 2px 14px;
+      scrollbar-width: none;
+    }
+    .beauty-bar::-webkit-scrollbar { display: none; }
+    .beauty-chip {
+      flex: 0 0 auto;
+      padding: 5px 12px;
+      border-radius: 16px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(255,255,255,0.14);
+      color: rgba(255,255,255,0.85);
+      border: 1px solid rgba(255,255,255,0.2);
+      cursor: pointer;
+    }
+    .beauty-chip.active {
+      background: #ff4d94;
+      color: #fff;
+      border-color: #ff85b8;
+    }
+
+    /* Fila 2: Lentes oficiales de Snapchat AR */
     .lenses-carousel {
       display: flex;
       align-items: center;
@@ -95,8 +125,8 @@
 
     .lens-item {
       flex: 0 0 auto;
-      width: 54px;
-      height: 54px;
+      width: 52px;
+      height: 52px;
       border-radius: 50%;
       border: 2.5px solid rgba(255,255,255,0.35);
       background: rgba(255,255,255,0.12);
@@ -130,12 +160,12 @@
     }
     .mode-btn {
       background: none; border: none; color: rgba(255,255,255,0.55);
-      cursor: pointer; padding: 4px 8px;
+      cursor: pointer; padding: 3px 8px;
     }
     .mode-btn.active { color: #fffc00; border-bottom: 2px solid #fffc00; }
 
     #shutterBtn {
-      width: 72px; height: 72px;
+      width: 68px; height: 68px;
       border-radius: 50%;
       border: 4px solid #fff;
       background: rgba(255,255,255,0.22);
@@ -149,6 +179,7 @@
       border-radius: 24px;
     }
 
+    /* Vista previa en RAM */
     #previewModal {
       position: fixed; inset: 0;
       background: #000;
@@ -170,40 +201,51 @@
       object-fit: contain;
     }
     .preview-actions {
-      padding: 18px 24px 30px;
+      padding: 16px 18px 28px;
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 10px;
       background: rgba(15,15,15,0.95);
     }
     .btn-action {
-      padding: 12px 22px;
+      padding: 11px 16px;
       border-radius: 25px;
       border: none;
-      font-size: 15px;
+      font-size: 14px;
       font-weight: 600;
       cursor: pointer;
     }
     .btn-discard { background: #2c2c2e; color: #fff; }
+    .btn-download { background: #3a3a3c; color: #fff; }
     .btn-send { background: #ff4d94; color: #fff; }
   </style>
 </head>
 <body>
 
   <div id="stage">
-    <canvas id="snapCanvas"></canvas>
+    <canvas id="snapRawCanvas"></canvas>
+    <canvas id="displayCanvas"></canvas>
 
     <div class="top-bar">
       <div class="badge">
         <span class="rec-dot" id="recDot"></span>
-        <span id="statusText">Conectando Snapchat AR...</span>
+        <span id="statusText">Conectando Snap AR...</span>
       </div>
       <button class="icon-btn" id="flipBtn" title="Voltear cámara">🔄</button>
     </div>
 
     <div class="bottom-controls">
+      <div class="beauty-bar" id="beautyBar">
+        <button class="beauty-chip active" data-filter="none">✨ Natural</button>
+        <button class="beauty-chip" data-filter="rose">💋 Glam Rosado</button>
+        <button class="beauty-chip" data-filter="soft">🌸 Piel Suave</button>
+        <button class="beauty-chip" data-filter="golden">☀️ Golden Hour</button>
+        <button class="beauty-chip" data-filter="bw">🎬 Cine B&N</button>
+      </div>
+
       <div class="lenses-carousel" id="lensesCarousel">
-        <div class="lens-item active" data-lens-id="none">Normal</div>
+        <div class="lens-item active" data-lens-id="none">Sin AR</div>
       </div>
 
       <div class="mode-switch">
@@ -219,7 +261,8 @@
     <div id="previewContent"></div>
     <div class="preview-actions">
       <button class="btn-action btn-discard" id="discardBtn">🗑️ Descartar</button>
-      <button class="btn-action btn-send" id="sendBtn">Enviar al Chat ➤</button>
+      <button class="btn-action btn-download" id="downloadBtn">⬇️ Guardar</button>
+      <button class="btn-action btn-send" id="sendBtn">Enviar ➤</button>
     </div>
   </div>
 
@@ -233,7 +276,10 @@
     const API_TOKEN = "eyJhbGciOiJIUzI1NiIsImtpZCI6IkNhbnZhc1MyU0hNQUNQcm9kIiwidHlwIjoiSldUIn0.eyJhdWQiOiJjYW52YXMtY2FudmFzYXBpIiwiaXNzIjoiY2FudmFzLXMyc3Rva2VuIiwibmJmIjoxNzk2NDQ4NzA4LCJzdWIiOiJlY2Q1MDdjOC05MGZlLTQwOWEtYWJjNC1hYTA2NjAyODhhZjV-U1RBR0lOR340MjIxYWNjMy1iYjM4LTQ4ZGUtOTQyMi0xMjA3NzhmZWM5YjAifQ.W5OdIJZcIX5yIbZe3CxfRCei49HVQjmSVmmyiiKi448";
     const LENS_GROUP_ID = "a83d7139-c86d-4fc8-96a4-6cdf41bbd4a0";
 
-    const liveCanvas = document.getElementById("snapCanvas");
+    const rawCanvas = document.getElementById("snapRawCanvas");
+    const displayCanvas = document.getElementById("displayCanvas");
+    const ctx = displayCanvas.getContext("2d");
+
     const statusText = document.getElementById("statusText");
     const recDot = document.getElementById("recDot");
     const flipBtn = document.getElementById("flipBtn");
@@ -241,9 +287,11 @@
     const modePhoto = document.getElementById("modePhoto");
     const modeVideo = document.getElementById("modeVideo");
     const lensesCarousel = document.getElementById("lensesCarousel");
+    const beautyBar = document.getElementById("beautyBar");
     const previewModal = document.getElementById("previewModal");
     const previewContent = document.getElementById("previewContent");
     const discardBtn = document.getElementById("discardBtn");
+    const downloadBtn = document.getElementById("downloadBtn");
     const sendBtn = document.getElementById("sendBtn");
 
     let cameraKit = null;
@@ -251,6 +299,7 @@
     let mediaStream = null;
     let facingMode = "user";
     let loadedLenses = [];
+    let activeBeauty = "none";
     let captureMode = "photo";
     let isRecording = false;
     let mediaRecorder = null;
@@ -260,16 +309,43 @@
     let capturedBlob = null;
     let capturedType = null;
 
+    const BEAUTY_FILTERS = {
+      none: { filter: "none", tint: null },
+      rose: { filter: "brightness(1.07) contrast(1.04) saturate(1.22)", tint: "rgba(255, 130, 175, 0.14)" },
+      soft: { filter: "brightness(1.09) contrast(0.95) saturate(1.08)", tint: "rgba(255, 225, 235, 0.12)" },
+      golden: { filter: "brightness(1.06) contrast(1.06) saturate(1.25) sepia(0.16)", tint: "rgba(255, 190, 90, 0.12)" },
+      bw: { filter: "grayscale(1) contrast(1.18) brightness(1.04)", tint: null }
+    };
+
+    function renderLoop() {
+      if (rawCanvas.width > 0 && rawCanvas.height > 0) {
+        if (displayCanvas.width !== rawCanvas.width || displayCanvas.height !== rawCanvas.height) {
+          displayCanvas.width = rawCanvas.width;
+          displayCanvas.height = rawCanvas.height;
+        }
+        const preset = BEAUTY_FILTERS[activeBeauty] || BEAUTY_FILTERS.none;
+        ctx.save();
+        ctx.filter = preset.filter;
+        ctx.drawImage(rawCanvas, 0, 0, displayCanvas.width, displayCanvas.height);
+        ctx.restore();
+
+        if (preset.tint) {
+          ctx.save();
+          ctx.fillStyle = preset.tint;
+          ctx.fillRect(0, 0, displayCanvas.width, displayCanvas.height);
+          ctx.restore();
+        }
+      }
+      requestAnimationFrame(renderLoop);
+    }
+
     async function initSnapStudio() {
       try {
         cameraKit = await bootstrapCameraKit({ apiToken: API_TOKEN });
-        session = await cameraKit.createSession({ liveRenderTarget: liveCanvas });
-
-        session.events.addEventListener("error", (event) => {
-          console.error("Camera Kit error:", event.detail);
-        });
+        session = await cameraKit.createSession({ liveRenderTarget: rawCanvas });
 
         await bindCameraStream();
+        renderLoop();
 
         const { lenses } = await cameraKit.lensRepository.loadLensGroups([LENS_GROUP_ID]);
         loadedLenses = lenses || [];
@@ -278,7 +354,7 @@
         if (loadedLenses.length > 0) {
           await selectLens(loadedLenses[0].id);
         }
-        statusText.textContent = "Snap AR listo 🔒";
+        statusText.textContent = "Snap AR + Glam 🔒";
       } catch (err) {
         console.error(err);
         statusText.textContent = "Error: " + (err.message || err);
@@ -306,8 +382,16 @@
       await session.play();
     }
 
+    beautyBar.querySelectorAll(".beauty-chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        beautyBar.querySelectorAll(".beauty-chip").forEach(c => c.classList.remove("active"));
+        chip.classList.add("active");
+        activeBeauty = chip.dataset.filter;
+      });
+    });
+
     function renderLensesCarousel(lenses) {
-      lensesCarousel.innerHTML = `<div class="lens-item" data-lens-id="none">Normal</div>`;
+      lensesCarousel.innerHTML = `<div class="lens-item" data-lens-id="none">Sin AR</div>`;
       lenses.forEach(lens => {
         const div = document.createElement("div");
         div.className = "lens-item";
@@ -367,7 +451,7 @@
 
     shutterBtn.addEventListener("click", () => {
       if (captureMode === "photo") {
-        liveCanvas.toBlob(blob => {
+        displayCanvas.toBlob(blob => {
           capturedBlob = blob;
           capturedType = "image/jpeg";
           showPreview();
@@ -383,7 +467,7 @@
 
     function startVideoRecording() {
       recordedChunks = [];
-      const canvasStream = liveCanvas.captureStream(30);
+      const canvasStream = displayCanvas.captureStream(30);
       if (mediaStream) {
         mediaStream.getAudioTracks().forEach(t => canvasStream.addTrack(t));
       }
@@ -423,7 +507,7 @@
       clearInterval(recTimer);
       shutterBtn.classList.remove("recording");
       recDot.style.display = "none";
-      statusText.textContent = "Snap AR listo 🔒";
+      statusText.textContent = "Snap AR + Glam 🔒";
     }
 
     function showPreview() {
@@ -450,19 +534,33 @@
       previewModal.style.display = "none";
     });
 
+    downloadBtn.addEventListener("click", () => {
+      if (!capturedBlob) return;
+      const a = document.createElement("a");
+      const ext = capturedType.startsWith("image/") ? "jpg" : "webm";
+      a.href = URL.createObjectURL(capturedBlob);
+      a.download = `NaraStudio_${Date.now()}.${ext}`;
+      a.click();
+    });
+
     sendBtn.addEventListener("click", () => {
       if (!capturedBlob) return;
       const reader = new FileReader();
       reader.onloadend = () => {
         const base64Data = reader.result.split(",")[1];
-        if (window.parent && window.parent !== window) {
-          window.parent.postMessage({
-            source: "NARA_CAMARA_STUDIO",
-            mimeType: capturedType,
-            base64: base64Data
-          }, "*");
+        const payload = {
+          source: "NARA_CAMARA_STUDIO",
+          mimeType: capturedType,
+          base64: base64Data
+        };
+
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, "*");
+          window.close();
+        } else if (window.parent && window.parent !== window) {
+          window.parent.postMessage(payload, "*");
         } else {
-          alert("¡Captura Snap AR lista en memoria RAM! (Cero rastro en tu galería).");
+          alert("¡Captura lista en memoria RAM! (Cero rastro en tu galería).");
         }
         capturedBlob = null;
         previewContent.innerHTML = "";
