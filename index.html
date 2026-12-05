@@ -4,8 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Nara Cámara Studio — Snap AR</title>
-  <!-- Bundle oficial UMD precompilado por Snapchat (sin errores de módulos) -->
-  <script src="https://cdn.jsdelivr.net/npm/@snap/camera-kit@1.3.0/dist/camera-kit.umd.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
     body {
@@ -225,7 +223,13 @@
     </div>
   </div>
 
-  <script>
+  <script type="module">
+    import {
+      bootstrapCameraKit,
+      createMediaStreamSource,
+      Transform2D
+    } from "https://esm.sh/@snap/camera-kit@1.3.0?bundle";
+
     const API_TOKEN = "eyJhbGciOiJIUzI1NiIsImtpZCI6IkNhbnZhc1MyU0hNQUNQcm9kIiwidHlwIjoiSldUIn0.eyJhdWQiOiJjYW52YXMtY2FudmFzYXBpIiwiaXNzIjoiY2FudmFzLXMyc3Rva2VuIiwibmJmIjoxNzk2NDQ4NzA4LCJzdWIiOiJlY2Q1MDdjOC05MGZlLTQwOWEtYWJjNC1hYTA2NjAyODhhZjV-U1RBR0lOR340MjIxYWNjMy1iYjM4LTQ4ZGUtOTQyMi0xMjA3NzhmZWM5YjAifQ.W5OdIJZcIX5yIbZe3CxfRCei49HVQjmSVmmyiiKi448";
     const LENS_GROUP_ID = "a83d7139-c86d-4fc8-96a4-6cdf41bbd4a0";
 
@@ -258,19 +262,14 @@
 
     async function initSnapStudio() {
       try {
-        const sdk = window.SnapCameraKit || window.CameraKit;
-        if (!sdk) {
-          throw new Error("No se cargó el SDK de Snap Camera Kit");
-        }
-
-        cameraKit = await sdk.bootstrapCameraKit({ apiToken: API_TOKEN });
+        cameraKit = await bootstrapCameraKit({ apiToken: API_TOKEN });
         session = await cameraKit.createSession({ liveRenderTarget: liveCanvas });
 
         session.events.addEventListener("error", (event) => {
           console.error("Camera Kit error:", event.detail);
         });
 
-        await bindCameraStream(sdk);
+        await bindCameraStream();
 
         const { lenses } = await cameraKit.lensRepository.loadLensGroups([LENS_GROUP_ID]);
         loadedLenses = lenses || [];
@@ -286,7 +285,7 @@
       }
     }
 
-    async function bindCameraStream(sdk) {
+    async function bindCameraStream() {
       if (mediaStream) {
         mediaStream.getTracks().forEach(t => t.stop());
       }
@@ -295,14 +294,14 @@
         audio: true
       });
 
-      const source = sdk.createMediaStreamSource(mediaStream, {
+      const source = createMediaStreamSource(mediaStream, {
         cameraType: facingMode === "user" ? "front" : "back",
         disableSourceAudio: false
       });
 
       await session.setSource(source);
       if (facingMode === "user") {
-        source.setTransform(sdk.Transform2D.MirrorX);
+        source.setTransform(Transform2D.MirrorX);
       }
       await session.play();
     }
@@ -346,9 +345,8 @@
     }
 
     flipBtn.addEventListener("click", async () => {
-      const sdk = window.SnapCameraKit || window.CameraKit;
       facingMode = facingMode === "user" ? "environment" : "user";
-      await bindCameraStream(sdk);
+      await bindCameraStream();
     });
 
     modePhoto.addEventListener("click", () => {
@@ -473,7 +471,7 @@
       reader.readAsDataURL(capturedBlob);
     });
 
-    window.addEventListener("load", initSnapStudio);
+    initSnapStudio();
   </script>
 </body>
 </html>
