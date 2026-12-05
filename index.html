@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Estudio de Cámara</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    body {
+      background: #000;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      height: 100dvh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    /* Visor principal */
+    #stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #0a0a0a;
+    }
+    video#rawVideo { display: none; }
+    canvas#outputCanvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Barra superior */
+    .top-bar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.65), transparent);
+      z-index: 10;
+    }
+    .badge {
+      background: rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(8px);
+      padding: 6px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .rec-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: #ff3b30; display: none;
+      animation: blink 1s infinite;
+    }
+    @keyframes blink { 50% { opacity: 0.2; } }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(8px);
+      border: none;
+      color: #fff;
+      width: 42px; height: 42px;
+      border-radius: 50%;
+      font-size: 18px;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .icon-btn:active { transform: scale(0.92); }
+
+    /* Controles inferiores */
+    .bottom-controls {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      padding: 14px 10px 26px;
+      background: linear-gradient(to top, rgba(0,0,0,0.85) 65%, transparent);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      z-index: 10;
+    }
+
+    /* Carrusel de filtros */
+    .filters-strip {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      max-width: 100%;
+      padding: 4px 12px;
+      scrollbar-width: none;
+    }
+    .filters-strip::-webkit-scrollbar { display: none; }
+
+    .filter-chip {
+      flex: 0 0 auto;
+      background: rgba(255,255,255,0.14);
+      border: 1.5px solid transparent;
+      color: #fff;
+      padding: 7px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .filter-chip.active {
+      background: rgba(255, 77, 148, 0.35);
+      border-color: #ff4d94;
+      font-weight: 600;
+    }
+
+    /* Selector Foto / Video y disparador */
+    .mode-switch {
+      display: flex;
+      gap: 18px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+    }
+    .mode-btn {
+      background: none; border: none; color: rgba(255,255,255,0.55);
+      cursor: pointer; padding: 4px 8px;
+    }
+    .mode-btn.active { color: #ff4d94; border-bottom: 2px solid #ff4d94; }
+
+    .shutter-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+    #shutterBtn {
+      width: 72px; height: 72px;
+      border-radius: 50%;
+      border: 4px solid #fff;
+      background: rgba(255,255,255,0.25);
+      cursor: pointer;
+      position: relative;
+      transition: 0.2s;
+    }
+    #shutterBtn.video-mode { border-color: #ff3b30; }
+    #shutterBtn.recording {
+      background: #ff3b30;
+      transform: scale(1.1);
+      border-radius: 24px;
+    }
+
+    /* Pantalla de vista previa en RAM antes de enviar */
+    #previewModal {
+      position: fixed; inset: 0;
+      background: #000;
+      z-index: 30;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    #previewContent {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    #previewContent img, #previewContent video {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+    .preview-actions {
+      padding: 18px 24px 30px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: rgba(15,15,15,0.95);
+    }
+    .btn-action {
+      padding: 12px 22px;
+      border-radius: 25px;
+      border: none;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-discard { background: #2c2c2e; color: #fff; }
+    .btn-send { background: #ff4d94; color: #fff; }
+  </style>
+</head>
+<body>
+
+  <div id="stage">
+    <video id="rawVideo" playsinline autoplay muted></video>
+    <canvas id="outputCanvas"></canvas>
+
+    <div class="top-bar">
+      <div class="badge">
+        <span class="rec-dot" id="recDot"></span>
+        <span id="statusText">Iniciando cámara...</span>
+      </div>
+      <button class="icon-btn" id="flipBtn" title="Voltear cámara">🔄</button>
+    </div>
+
+    <div class="bottom-controls">
+      <div class="filters-strip" id="filtersStrip">
+        <button class="filter-chip active" data-filter="none">Normal</button>
+        <button class="filter-chip" data-filter="bunny">🐰 Conejita</button>
+        <button class="filter-chip" data-filter="cat">🐱 Gatita</button>
+        <button class="filter-chip" data-filter="crown">👑 Reina</button>
+        <button class="filter-chip" data-filter="glasses">😎 Lentes</button>
+        <button class="filter-chip" data-filter="beauty">✨ Belleza</button>
+        <button class="filter-chip" data-filter="warm">🌅 Dorado</button>
+        <button class="filter-chip" data-filter="bw">🎬 Cine B/N</button>
+      </div>
+
+      <div class="mode-switch">
+        <button class="mode-btn active" id="modePhoto">FOTO</button>
+        <button class="mode-btn" id="modeVideo">VIDEO</button>
+      </div>
+
+      <div class="shutter-row">
+        <button id="shutterBtn" aria-label="Capturar"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vista previa volátil en RAM -->
+  <div id="previewModal">
+    <div id="previewContent"></div>
+    <div class="preview-actions">
+      <button class="btn-action btn-discard" id="discardBtn">🗑️ Descartar</button>
+      <button class="btn-action btn-send" id="sendBtn">Enviar al Chat ➤</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    const video = document.getElementById('rawVideo');
+    const canvas = document.getElementById('outputCanvas');
+    const ctx = canvas.getContext('2d');
+    const statusText = document.getElementById('statusText');
+    const recDot = document.getElementById('recDot');
+    const flipBtn = document.getElementById('flipBtn');
+    const shutterBtn = document.getElementById('shutterBtn');
+    const modePhoto = document.getElementById('modePhoto');
+    const modeVideo = document.getElementById('modeVideo');
+    const previewModal = document.getElementById('previewModal');
+    const previewContent = document.getElementById('previewContent');
+    const discardBtn = document.getElementById('discardBtn');
+    const sendBtn = document.getElementById('sendBtn');
+
+    let currentStream = null;
+    let facingMode = 'user'; // 'user' = frontal, 'environment' = trasera
+    let activeFilter = 'none';
+    let captureMode = 'photo'; // 'photo' | 'video'
+    let faceLandmarker = null;
+    let lastLandmarks = null;
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let isRecording = false;
+    let recTimer = null;
+    let recSeconds = 0;
+    let capturedBlob = null;
+    let capturedType = null;
+
+    // 1. Cargar IA facial gratuita de MediaPipe en segundo plano
+    async function initFaceAI() {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          numFaces: 1
+        });
+        statusText.textContent = "Filtros IA listos ✨";
+      } catch (err) {
+        console.warn("IA facial no disponible, usando filtros de color:", err);
+        statusText.textContent = "Cámara segura en RAM 🔒";
+      }
+    }
+
+    // 2. Encender cámara directo en RAM (sin tocar galería)
+    async function startCamera() {
+      if (currentStream) {
+        currentStream.getTracks().forEach(t => t.stop());
+      }
+      try {
+        currentStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: true
+        });
+        video.srcObject = currentStream;
+        await video.play();
+        canvas.width = video.videoWidth || 720;
+        canvas.height = video.videoHeight || 1280;
+        if (!faceLandmarker) statusText.textContent = "Cámara segura en RAM 🔒";
+        requestAnimationFrame(renderLoop);
+      } catch (e) {
+        statusText.textContent = "Permite acceso a cámara y micrófono";
+      }
+    }
+
+    // 3. Bucle de renderizado en tiempo real + filtros
+    function renderLoop() {
+      if (!video.videoWidth) {
+        requestAnimationFrame(renderLoop);
+        return;
+      }
+
+      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+      }
+
+      ctx.save();
+      // Efecto espejo en cámara frontal
+      if (facingMode === 'user') {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
+      }
+
+      // Filtros de color / belleza
+      if (activeFilter === 'beauty') {
+        ctx.filter = 'brightness(1.08) contrast(1.03) saturate(1.12) blur(0.4px)';
+      } else if (activeFilter === 'warm') {
+        ctx.filter = 'sepia(0.28) saturate(1.3) brightness(1.05)';
+      } else if (activeFilter === 'bw') {
+        ctx.filter = 'grayscale(1) contrast(1.2)';
+      } else {
+        ctx.filter = 'none';
+      }
+
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.filter = 'none';
+
+      // Detección facial para máscaras AR
+      const arFilters = ['bunny', 'cat', 'crown', 'glasses'];
+      if (faceLandmarker && arFilters.includes(activeFilter)) {
+        const results = faceLandmarker.detectForVideo(video, performance.now());
+        if (results.faceLandmarks && results.faceLandmarks.length > 0) {
+          lastLandmarks = results.faceLandmarks[0];
+          drawARMask(lastLandmarks, activeFilter);
+        }
+      }
+
+      ctx.restore();
+      requestAnimationFrame(renderLoop);
+    }
+
+    // 4. Dibujo de accesorios AR sobre los puntos del rostro
+    function drawARMask(lm, type) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const forehead = { x: lm[10].x * w, y: lm[10].y * h };
+      const nose = { x: lm[1].x * w, y: lm[1].y * h };
+      const leftCheek = { x: lm[234].x * w, y: lm[234].y * h };
+      const rightCheek = { x: lm[454].x * w, y: lm[454].y * h };
+      const leftEye = { x: lm[33].x * w, y: lm[33].y * h };
+      const rightEye = { x: lm[263].x * w, y: lm[263].y * h };
+
+      const faceWidth = Math.hypot(rightCheek.x - leftCheek.x, rightCheek.y - leftCheek.y);
+      const angle = Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x);
+
+      ctx.save();
+      if (type === 'bunny') {
+        // Orejas de conejita encima de la frente
+        ctx.translate(forehead.x, forehead.y);
+        ctx.rotate(angle);
+        drawBunnyEar(-faceWidth * 0.24, -faceWidth * 0.1, faceWidth * 0.16, faceWidth * 0.55, -0.15);
+        drawBunnyEar(faceWidth * 0.24, -faceWidth * 0.1, faceWidth * 0.16, faceWidth * 0.55, 0.15);
+        ctx.restore();
+
+        // Nariz rosada y rubor
+        ctx.save();
+        ctx.translate(nose.x, nose.y);
+        ctx.rotate(angle);
+        ctx.fillStyle = '#ff6fa5';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, faceWidth * 0.06, faceWidth * 0.04, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (type === 'cat') {
+        // Orejas de gatita
+        ctx.translate(forehead.x, forehead.y);
+        ctx.rotate(angle);
+        drawCatEar(-faceWidth * 0.28, 0, faceWidth * 0.22);
+        drawCatEar(faceWidth * 0.28, 0, faceWidth * 0.22);
+        ctx.restore();
+
+        // Bigotes y nariz
+        ctx.save();
+        ctx.translate(nose.x, nose.y);
+        ctx.rotate(angle);
+        ctx.fillStyle = '#ff85b3';
+        ctx.beginPath();
+        ctx.moveTo(-faceWidth * 0.05, -faceWidth * 0.02);
+        ctx.lineTo(faceWidth * 0.05, -faceWidth * 0.02);
+        ctx.lineTo(0, faceWidth * 0.04);
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = Math.max(2, faceWidth * 0.012);
+        [-1, 1].forEach(dir => {
+          [-0.03, 0.01, 0.05].forEach(dy => {
+            ctx.beginPath();
+            ctx.moveTo(dir * faceWidth * 0.12, dy * faceWidth);
+            ctx.lineTo(dir * faceWidth * 0.36, (dy - 0.02) * faceWidth);
+            ctx.stroke();
+          });
+        });
+        ctx.restore();
+      } else if (type === 'crown') {
+        ctx.translate(forehead.x, forehead.y - faceWidth * 0.22);
+        ctx.rotate(angle);
+        ctx.font = `${Math.round(faceWidth * 0.55)}px serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('👑', 0, 0);
+        ctx.restore();
+      } else if (type === 'glasses') {
+        const midX = (leftEye.x + rightEye.x) / 2;
+        const midY = (leftEye.y + rightEye.y) / 2;
+        ctx.translate(midX, midY + faceWidth * 0.05);
+        ctx.rotate(angle);
+        ctx.font = `${Math.round(faceWidth * 0.62)}px serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('🕶️', 0, 0);
+        ctx.restore();
+      }
+    }
+
+    function drawBunnyEar(x, y, rx, ry, tilt) {
+      ctx.save();
+      ctx.translate(x, y - ry * 0.6);
+      ctx.rotate(tilt);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ff9ec4';
+      ctx.beginPath();
+      ctx.ellipse(0, ry * 0.05, rx * 0.55, ry * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawCatEar(x, y, size) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = '#222';
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.6, 0);
+      ctx.lineTo(0, -size * 1.1);
+      ctx.lineTo(size * 0.6, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ff85b3';
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.35, -size * 0.05);
+      ctx.lineTo(0, -size * 0.78);
+      ctx.lineTo(size * 0.35, -size * 0.05);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 5. Selección de filtros y modos
+    document.querySelectorAll('.filter-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.filter-chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeFilter = btn.dataset.filter;
+      });
+    });
+
+    flipBtn.addEventListener('click', () => {
+      facingMode = facingMode === 'user' ? 'environment' : 'user';
+      startCamera();
+    });
+
+    modePhoto.addEventListener('click', () => {
+      if (isRecording) return;
+      captureMode = 'photo';
+      modePhoto.classList.add('active');
+      modeVideo.classList.remove('active');
+      shutterBtn.classList.remove('video-mode');
+    });
+
+    modeVideo.addEventListener('click', () => {
+      if (isRecording) return;
+      captureMode = 'video';
+      modeVideo.classList.add('active');
+      modePhoto.classList.remove('active');
+      shutterBtn.classList.add('video-mode');
+    });
+
+    // 6. Captura en memoria RAM (Cero archivos en el teléfono)
+    shutterBtn.addEventListener('click', () => {
+      if (captureMode === 'photo') {
+        canvas.toBlob(blob => {
+          capturedBlob = blob;
+          capturedType = 'image/jpeg';
+          showPreview();
+        }, 'image/jpeg', 0.9);
+      } else {
+        if (!isRecording) {
+          startVideoRecording();
+        } else {
+          stopVideoRecording();
+        }
+      }
+    });
+
+    function startVideoRecording() {
+      recordedChunks = [];
+      // Combinar pista del canvas filtrado + micrófono del stream
+      const canvasStream = canvas.captureStream(30);
+      const audioTracks = currentStream.getAudioTracks();
+      if (audioTracks.length > 0) {
+        canvasStream.addTrack(audioTracks[0]);
+      }
+
+      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+        ? 'video/webm;codecs=vp9,opus'
+        : 'video/webm';
+
+      mediaRecorder = new MediaRecorder(canvasStream, { mimeType: mime });
+      mediaRecorder.ondataavailable = e => {
+        if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+      };
+      mediaRecorder.onstop = () => {
+        capturedBlob = new Blob(recordedChunks, { type: 'video/webm' });
+        capturedType = 'video/webm';
+        showPreview();
+      };
+
+      mediaRecorder.start();
+      isRecording = true;
+      shutterBtn.classList.add('recording');
+      recDot.style.display = 'inline-block';
+      recSeconds = 0;
+      statusText.textContent = "00:00";
+      recTimer = setInterval(() => {
+        recSeconds++;
+        const mins = String(Math.floor(recSeconds / 60)).padStart(2, '0');
+        const secs = String(recSeconds % 60).padStart(2, '0');
+        statusText.textContent = `${mins}:${secs}`;
+      }, 1000);
+    }
+
+    function stopVideoRecording() {
+      if (!isRecording) return;
+      mediaRecorder.stop();
+      isRecording = false;
+      clearInterval(recTimer);
+      shutterBtn.classList.remove('recording');
+      recDot.style.display = 'none';
+      statusText.textContent = "Filtros IA listos ✨";
+    }
+
+    // 7. Vista previa volátil y envío al chat padre
+    function showPreview() {
+      previewContent.innerHTML = '';
+      const tempUrl = URL.createObjectURL(capturedBlob);
+      if (capturedType.startsWith('image/')) {
+        const img = document.createElement('img');
+        img.src = tempUrl;
+        previewContent.appendChild(img);
+      } else {
+        const vid = document.createElement('video');
+        vid.src = tempUrl;
+        vid.controls = true;
+        vid.autoplay = true;
+        vid.playsInline = true;
+        previewContent.appendChild(vid);
+      }
+      previewModal.style.display = 'flex';
+    }
+
+    discardBtn.addEventListener('click', () => {
+      capturedBlob = null;
+      previewContent.innerHTML = '';
+      previewModal.style.display = 'none';
+    });
+
+    sendBtn.addEventListener('click', () => {
+      if (!capturedBlob) return;
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const base64Data = reader.result.split(',')[1];
+        // Si está abierto dentro del chat, envía por postMessage en RAM
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({
+            source: 'NARA_CAMARA_STUDIO',
+            mimeType: capturedType,
+            base64: base64Data
+          }, '*');
+        } else {
+          alert('¡Captura lista en memoria RAM! (Cero archivos guardados en tu teléfono). Cuando lo conectemos al chat, este botón lo enviará directo a Drive y Telegram.');
+        }
+        capturedBlob = null;
+        previewContent.innerHTML = '';
+        previewModal.style.display = 'none';
+      };
+      reader.readAsDataURL(capturedBlob);
+    });
+
+    // Arrancar
+    initFaceAI();
+    startCamera();
+  </script>
+</body>
+</html>
