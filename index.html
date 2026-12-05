@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Estudio de Cámara</title>
+  <title>Estudio de Cámara 3D</title>
+  <!-- Librerías oficiales Jeeliz FaceFilter + Three.js -->
+  <script src="https://cdn.jsdelivr.net/gh/jeeliz/jeelizFaceFilter@master/dist/jeelizFaceFilter.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/jeeliz/jeelizFaceFilter@master/libs/three/v112/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/jeeliz/jeelizFaceFilter@master/helpers/JeelizResizer.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/jeeliz/jeelizFaceFilter@master/helpers/JeelizThreeHelper.js"></script>
+
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
     body {
@@ -12,12 +18,8 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       height: 100dvh;
       overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
     }
 
-    /* Visor principal */
     #stage {
       position: relative;
       width: 100%;
@@ -27,12 +29,22 @@
       justify-content: center;
       background: #0a0a0a;
     }
-    video#rawVideo { display: none; }
-    canvas#outputCanvas {
+
+    /* Canvas WebGL de Jeeliz + Three.js */
+    #jeeFaceFilterCanvas {
       width: 100%;
       height: 100%;
       object-fit: cover;
+      transform: scaleX(-1); /* Modo espejo natural */
     }
+    #jeeFaceFilterCanvas.rear-cam {
+      transform: scaleX(1);
+    }
+
+    /* Filtros de color CSS aplicados en tiempo real */
+    .tone-beauty { filter: brightness(1.08) contrast(1.03) saturate(1.12); }
+    .tone-warm   { filter: sepia(0.24) saturate(1.32) brightness(1.05); }
+    .tone-bw     { filter: grayscale(1) contrast(1.22); }
 
     /* Barra superior */
     .top-bar {
@@ -47,13 +59,13 @@
     }
     .badge {
       background: rgba(255, 255, 255, 0.16);
-      backdrop-filter: blur(8px);
-      padding: 6px 12px;
+      backdrop-filter: blur(10px);
+      padding: 6px 14px;
       border-radius: 20px;
       font-size: 12px;
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
     }
     .rec-dot {
       width: 8px; height: 8px; border-radius: 50%;
@@ -64,7 +76,7 @@
 
     .icon-btn {
       background: rgba(255, 255, 255, 0.18);
-      backdrop-filter: blur(8px);
+      backdrop-filter: blur(10px);
       border: none;
       color: #fff;
       width: 42px; height: 42px;
@@ -80,7 +92,7 @@
       position: absolute;
       bottom: 0; left: 0; right: 0;
       padding: 14px 10px 26px;
-      background: linear-gradient(to top, rgba(0,0,0,0.85) 65%, transparent);
+      background: linear-gradient(to top, rgba(0,0,0,0.88) 65%, transparent);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -88,7 +100,6 @@
       z-index: 10;
     }
 
-    /* Carrusel de filtros */
     .filters-strip {
       display: flex;
       gap: 10px;
@@ -116,7 +127,6 @@
       font-weight: 600;
     }
 
-    /* Selector Foto / Video y disparador */
     .mode-switch {
       display: flex;
       gap: 18px;
@@ -130,19 +140,12 @@
     }
     .mode-btn.active { color: #ff4d94; border-bottom: 2px solid #ff4d94; }
 
-    .shutter-row {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 100%;
-    }
     #shutterBtn {
       width: 72px; height: 72px;
       border-radius: 50%;
       border: 4px solid #fff;
       background: rgba(255,255,255,0.25);
       cursor: pointer;
-      position: relative;
       transition: 0.2s;
     }
     #shutterBtn.video-mode { border-color: #ff3b30; }
@@ -152,7 +155,7 @@
       border-radius: 24px;
     }
 
-    /* Pantalla de vista previa en RAM antes de enviar */
+    /* Vista previa en RAM */
     #previewModal {
       position: fixed; inset: 0;
       background: #000;
@@ -195,13 +198,12 @@
 <body>
 
   <div id="stage">
-    <video id="rawVideo" playsinline autoplay muted></video>
-    <canvas id="outputCanvas"></canvas>
+    <canvas id="jeeFaceFilterCanvas"></canvas>
 
     <div class="top-bar">
       <div class="badge">
         <span class="rec-dot" id="recDot"></span>
-        <span id="statusText">Iniciando cámara...</span>
+        <span id="statusText">Cargando motor 3D...</span>
       </div>
       <button class="icon-btn" id="flipBtn" title="Voltear cámara">🔄</button>
     </div>
@@ -209,10 +211,10 @@
     <div class="bottom-controls">
       <div class="filters-strip" id="filtersStrip">
         <button class="filter-chip active" data-filter="none">Normal</button>
-        <button class="filter-chip" data-filter="bunny">🐰 Conejita</button>
-        <button class="filter-chip" data-filter="cat">🐱 Gatita</button>
-        <button class="filter-chip" data-filter="crown">👑 Reina</button>
-        <button class="filter-chip" data-filter="glasses">😎 Lentes</button>
+        <button class="filter-chip" data-filter="dog">🐶 Perrito 3D</button>
+        <button class="filter-chip" data-filter="bunny">🐰 Conejita 3D</button>
+        <button class="filter-chip" data-filter="crown">👑 Corona 3D</button>
+        <button class="filter-chip" data-filter="glasses">😎 Lentes 3D</button>
         <button class="filter-chip" data-filter="beauty">✨ Belleza</button>
         <button class="filter-chip" data-filter="warm">🌅 Dorado</button>
         <button class="filter-chip" data-filter="bw">🎬 Cine B/N</button>
@@ -223,13 +225,10 @@
         <button class="mode-btn" id="modeVideo">VIDEO</button>
       </div>
 
-      <div class="shutter-row">
-        <button id="shutterBtn" aria-label="Capturar"></button>
-      </div>
+      <button id="shutterBtn" aria-label="Capturar"></button>
     </div>
   </div>
 
-  <!-- Vista previa volátil en RAM -->
   <div id="previewModal">
     <div id="previewContent"></div>
     <div class="preview-actions">
@@ -238,12 +237,8 @@
     </div>
   </div>
 
-  <script type="module">
-    import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
-
-    const video = document.getElementById('rawVideo');
-    const canvas = document.getElementById('outputCanvas');
-    const ctx = canvas.getContext('2d');
+  <script>
+    const canvas = document.getElementById('jeeFaceFilterCanvas');
     const statusText = document.getElementById('statusText');
     const recDot = document.getElementById('recDot');
     const flipBtn = document.getElementById('flipBtn');
@@ -255,237 +250,222 @@
     const discardBtn = document.getElementById('discardBtn');
     const sendBtn = document.getElementById('sendBtn');
 
-    let currentStream = null;
-    let facingMode = 'user'; // 'user' = frontal, 'environment' = trasera
+    let THREECAMERA = null;
+    let faceObj3D = null;
+    let meshes = {};
+    let tongueMesh = null;
     let activeFilter = 'none';
-    let captureMode = 'photo'; // 'photo' | 'video'
-    let faceLandmarker = null;
-    let lastLandmarks = null;
+    let facingMode = 'user';
+    let captureMode = 'photo';
+    let isRecording = false;
     let mediaRecorder = null;
     let recordedChunks = [];
-    let isRecording = false;
     let recTimer = null;
     let recSeconds = 0;
     let capturedBlob = null;
     let capturedType = null;
+    let audioStream = null;
 
-    // 1. Cargar IA facial gratuita de MediaPipe en segundo plano
-    async function initFaceAI() {
-      try {
-        const vision = await FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-        );
-        faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-            delegate: "GPU"
-          },
-          runningMode: "VIDEO",
-          numFaces: 1
-        });
-        statusText.textContent = "Filtros IA listos ✨";
-      } catch (err) {
-        console.warn("IA facial no disponible, usando filtros de color:", err);
-        statusText.textContent = "Cámara segura en RAM 🔒";
+    // 1. Construir modelos 3D estilizados en Three.js
+    function build3DModels(threeStuffs) {
+      faceObj3D = threeStuffs.faceObject;
+
+      // Iluminación 3D realista para dar volumen y brillo
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+      dirLight.position.set(0.5, 1.2, 1.5);
+      threeStuffs.scene.add(ambientLight);
+      threeStuffs.scene.add(dirLight);
+
+      // --- MODELO 1: PERRITO 3D (Orejas caídas + Hocico + Lengua al abrir boca) ---
+      const dogGroup = new THREE.Group();
+      const furMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.6 });
+      const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xd2a679, roughness: 0.7 });
+      const noseMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.2, metalness: 0.3 });
+      const tongueMat = new THREE.MeshStandardMaterial({ color: 0xff5c8a, roughness: 0.4 });
+
+      [-1, 1].forEach(side => {
+        const earPivot = new THREE.Group();
+        earPivot.position.set(side * 0.56, 0.52, -0.05);
+        earPivot.rotation.z = side * -0.35;
+
+        const earGeom = new THREE.SphereGeometry(0.24, 24, 24);
+        earGeom.scale(0.65, 1.45, 0.35);
+        const ear = new THREE.Mesh(earGeom, furMat);
+        ear.position.set(side * 0.08, -0.22, 0);
+
+        const inner = new THREE.Mesh(earGeom, innerEarMat);
+        inner.scale.set(0.75, 0.85, 0.8);
+        inner.position.set(side * 0.08, -0.22, 0.03);
+
+        earPivot.add(ear);
+        earPivot.add(inner);
+        dogGroup.add(earPivot);
+      });
+
+      const dogNose = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 24), noseMat);
+      dogNose.scale.set(1.25, 0.85, 0.9);
+      dogNose.position.set(0, -0.06, 0.58);
+      dogGroup.add(dogNose);
+
+      const tongueGeom = new THREE.BoxGeometry(0.16, 0.24, 0.04);
+      tongueMesh = new THREE.Mesh(tongueGeom, tongueMat);
+      tongueMesh.position.set(0, -0.36, 0.52);
+      tongueMesh.rotation.x = 0.25;
+      tongueMesh.visible = false;
+      dogGroup.add(tongueMesh);
+
+      dogGroup.visible = false;
+      faceObj3D.add(dogGroup);
+      meshes.dog = dogGroup;
+
+      // --- MODELO 2: CONEJITA 3D ESCULPIDA ---
+      const bunnyGroup = new THREE.Group();
+      const whiteFur = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
+      const pinkInner = new THREE.MeshStandardMaterial({ color: 0xff8fb8, roughness: 0.5 });
+
+      [-1, 1].forEach(side => {
+        const earGroup = new THREE.Group();
+        earGroup.position.set(side * 0.26, 0.62, -0.05);
+        earGroup.rotation.z = side * -0.18;
+
+        const outerGeom = new THREE.SphereGeometry(0.16, 24, 24);
+        outerGeom.scale(0.85, 2.35, 0.42);
+        const outerEar = new THREE.Mesh(outerGeom, whiteFur);
+        outerEar.position.y = 0.34;
+
+        const innerEar = new THREE.Mesh(outerGeom, pinkInner);
+        innerEar.scale.set(0.58, 0.78, 0.6);
+        innerEar.position.set(0, 0.32, 0.045);
+
+        earGroup.add(outerEar);
+        earGroup.add(innerEar);
+        bunnyGroup.add(earGroup);
+      });
+
+      const bunnyNose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 20), pinkInner);
+      bunnyNose.scale.set(1.2, 0.85, 0.85);
+      bunnyNose.position.set(0, -0.06, 0.58);
+      bunnyGroup.add(bunnyNose);
+
+      bunnyGroup.visible = false;
+      faceObj3D.add(bunnyGroup);
+      meshes.bunny = bunnyGroup;
+
+      // --- MODELO 3: CORONA 3D DORADA CON GEMAS ---
+      const crownGroup = new THREE.Group();
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.75, roughness: 0.25 });
+      const gemMat = new THREE.MeshStandardMaterial({ color: 0xff2a85, metalness: 0.3, roughness: 0.1 });
+
+      const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.14, 32, 1, true), goldMat);
+      baseRing.material.side = THREE.DoubleSide;
+      crownGroup.add(baseRing);
+
+      const peaks = 5;
+      for (let i = 0; i < peaks; i++) {
+        const ang = (i / peaks) * Math.PI * 2;
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 16), goldMat);
+        cone.position.set(Math.sin(ang) * 0.34, 0.16, Math.cos(ang) * 0.34);
+        crownGroup.add(cone);
+
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), gemMat);
+        gem.position.set(Math.sin(ang) * 0.35, 0.02, Math.cos(ang) * 0.35);
+        crownGroup.add(gem);
       }
+
+      crownGroup.position.set(0, 0.68, 0.05);
+      crownGroup.rotation.x = 0.18;
+      crownGroup.visible = false;
+      faceObj3D.add(crownGroup);
+      meshes.crown = crownGroup;
+
+      // --- MODELO 4: LENTES GLAM 3D ---
+      const glassesGroup = new THREE.Group();
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.6, roughness: 0.2 });
+      const lensMat = new THREE.MeshStandardMaterial({
+        color: 0x220033, metalness: 0.85, roughness: 0.1, transparent: true, opacity: 0.82
+      });
+
+      [-1, 1].forEach(side => {
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 16, 32), frameMat);
+        rim.scale.set(1.15, 0.88, 1);
+        rim.position.set(side * 0.23, 0.14, 0.48);
+
+        const glass = new THREE.Mesh(new THREE.CircleGeometry(0.175, 32), lensMat);
+        glass.scale.set(1.15, 0.88, 1);
+        glass.position.set(side * 0.23, 0.14, 0.485);
+
+        glassesGroup.add(rim);
+        glassesGroup.add(glass);
+      });
+
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.025, 0.025), frameMat);
+      bridge.position.set(0, 0.16, 0.49);
+      glassesGroup.add(bridge);
+
+      glassesGroup.visible = false;
+      faceObj3D.add(glassesGroup);
+      meshes.glasses = glassesGroup;
     }
 
-    // 2. Encender cámara directo en RAM (sin tocar galería)
-    async function startCamera() {
-      if (currentStream) {
-        currentStream.getTracks().forEach(t => t.stop());
-      }
-      try {
-        currentStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: true
-        });
-        video.srcObject = currentStream;
-        await video.play();
-        canvas.width = video.videoWidth || 720;
-        canvas.height = video.videoHeight || 1280;
-        if (!faceLandmarker) statusText.textContent = "Cámara segura en RAM 🔒";
-        requestAnimationFrame(renderLoop);
-      } catch (e) {
-        statusText.textContent = "Permite acceso a cámara y micrófono";
-      }
-    }
-
-    // 3. Bucle de renderizado en tiempo real + filtros
-    function renderLoop() {
-      if (!video.videoWidth) {
-        requestAnimationFrame(renderLoop);
-        return;
-      }
-
-      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-      }
-
-      ctx.save();
-      // Efecto espejo en cámara frontal
-      if (facingMode === 'user') {
-        ctx.translate(canvas.width, 0);
-        ctx.scale(-1, 1);
-      }
-
-      // Filtros de color / belleza
-      if (activeFilter === 'beauty') {
-        ctx.filter = 'brightness(1.08) contrast(1.03) saturate(1.12) blur(0.4px)';
-      } else if (activeFilter === 'warm') {
-        ctx.filter = 'sepia(0.28) saturate(1.3) brightness(1.05)';
-      } else if (activeFilter === 'bw') {
-        ctx.filter = 'grayscale(1) contrast(1.2)';
-      } else {
-        ctx.filter = 'none';
-      }
-
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      ctx.filter = 'none';
-
-      // Detección facial para máscaras AR
-      const arFilters = ['bunny', 'cat', 'crown', 'glasses'];
-      if (faceLandmarker && arFilters.includes(activeFilter)) {
-        const results = faceLandmarker.detectForVideo(video, performance.now());
-        if (results.faceLandmarks && results.faceLandmarks.length > 0) {
-          lastLandmarks = results.faceLandmarks[0];
-          drawARMask(lastLandmarks, activeFilter);
-        }
-      }
-
-      ctx.restore();
-      requestAnimationFrame(renderLoop);
-    }
-
-    // 4. Dibujo de accesorios AR sobre los puntos del rostro
-    function drawARMask(lm, type) {
-      const w = canvas.width;
-      const h = canvas.height;
-      const forehead = { x: lm[10].x * w, y: lm[10].y * h };
-      const nose = { x: lm[1].x * w, y: lm[1].y * h };
-      const leftCheek = { x: lm[234].x * w, y: lm[234].y * h };
-      const rightCheek = { x: lm[454].x * w, y: lm[454].y * h };
-      const leftEye = { x: lm[33].x * w, y: lm[33].y * h };
-      const rightEye = { x: lm[263].x * w, y: lm[263].y * h };
-
-      const faceWidth = Math.hypot(rightCheek.x - leftCheek.x, rightCheek.y - leftCheek.y);
-      const angle = Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x);
-
-      ctx.save();
-      if (type === 'bunny') {
-        // Orejas de conejita encima de la frente
-        ctx.translate(forehead.x, forehead.y);
-        ctx.rotate(angle);
-        drawBunnyEar(-faceWidth * 0.24, -faceWidth * 0.1, faceWidth * 0.16, faceWidth * 0.55, -0.15);
-        drawBunnyEar(faceWidth * 0.24, -faceWidth * 0.1, faceWidth * 0.16, faceWidth * 0.55, 0.15);
-        ctx.restore();
-
-        // Nariz rosada y rubor
-        ctx.save();
-        ctx.translate(nose.x, nose.y);
-        ctx.rotate(angle);
-        ctx.fillStyle = '#ff6fa5';
-        ctx.beginPath();
-        ctx.ellipse(0, 0, faceWidth * 0.06, faceWidth * 0.04, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-      } else if (type === 'cat') {
-        // Orejas de gatita
-        ctx.translate(forehead.x, forehead.y);
-        ctx.rotate(angle);
-        drawCatEar(-faceWidth * 0.28, 0, faceWidth * 0.22);
-        drawCatEar(faceWidth * 0.28, 0, faceWidth * 0.22);
-        ctx.restore();
-
-        // Bigotes y nariz
-        ctx.save();
-        ctx.translate(nose.x, nose.y);
-        ctx.rotate(angle);
-        ctx.fillStyle = '#ff85b3';
-        ctx.beginPath();
-        ctx.moveTo(-faceWidth * 0.05, -faceWidth * 0.02);
-        ctx.lineTo(faceWidth * 0.05, -faceWidth * 0.02);
-        ctx.lineTo(0, faceWidth * 0.04);
-        ctx.fill();
-
-        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-        ctx.lineWidth = Math.max(2, faceWidth * 0.012);
-        [-1, 1].forEach(dir => {
-          [-0.03, 0.01, 0.05].forEach(dy => {
-            ctx.beginPath();
-            ctx.moveTo(dir * faceWidth * 0.12, dy * faceWidth);
-            ctx.lineTo(dir * faceWidth * 0.36, (dy - 0.02) * faceWidth);
-            ctx.stroke();
+    // 2. Inicializar motor Jeeliz FaceFilter
+    function startJeeliz() {
+      JeelizResizer.size_canvas({
+        canvasId: 'jeeFaceFilterCanvas',
+        callback: function(isError, bestVideoSettings) {
+          bestVideoSettings.facingMode = facingMode;
+          JEELIZFACEFILTER.init({
+            canvasId: 'jeeFaceFilterCanvas',
+            NNCPath: 'https://cdn.jsdelivr.net/gh/jeeliz/jeelizFaceFilter@master/neuralNets/',
+            videoSettings: bestVideoSettings,
+            followZRot: true,
+            callbackReady: function(errCode, spec) {
+              if (errCode) {
+                statusText.textContent = 'Error de cámara (' + errCode + ')';
+                return;
+              }
+              const threeStuffs = JeelizThreeHelper.init(spec, function(faceIndex, isDetected) {});
+              THREECAMERA = JeelizThreeHelper.create_camera();
+              build3DModels(threeStuffs);
+              updateActiveFilter();
+              statusText.textContent = 'Motor 3D listo ✨';
+            },
+            callbackTrack: function(detectState) {
+              // Abrir lengua del perrito si abres la boca
+              if (tongueMesh && activeFilter === 'dog') {
+                tongueMesh.visible = detectState.expressions[0] > 0.45;
+              }
+              JeelizThreeHelper.render(detectState, THREECAMERA);
+            }
           });
-        });
-        ctx.restore();
-      } else if (type === 'crown') {
-        ctx.translate(forehead.x, forehead.y - faceWidth * 0.22);
-        ctx.rotate(angle);
-        ctx.font = `${Math.round(faceWidth * 0.55)}px serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText('👑', 0, 0);
-        ctx.restore();
-      } else if (type === 'glasses') {
-        const midX = (leftEye.x + rightEye.x) / 2;
-        const midY = (leftEye.y + rightEye.y) / 2;
-        ctx.translate(midX, midY + faceWidth * 0.05);
-        ctx.rotate(angle);
-        ctx.font = `${Math.round(faceWidth * 0.62)}px serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText('🕶️', 0, 0);
-        ctx.restore();
-      }
+        }
+      });
     }
 
-    function drawBunnyEar(x, y, rx, ry, tilt) {
-      ctx.save();
-      ctx.translate(x, y - ry * 0.6);
-      ctx.rotate(tilt);
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ff9ec4';
-      ctx.beginPath();
-      ctx.ellipse(0, ry * 0.05, rx * 0.55, ry * 0.72, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+    function updateActiveFilter() {
+      Object.keys(meshes).forEach(k => {
+        if (meshes[k]) meshes[k].visible = (k === activeFilter);
+      });
+      canvas.classList.remove('tone-beauty', 'tone-warm', 'tone-bw');
+      if (activeFilter === 'beauty') canvas.classList.add('tone-beauty');
+      if (activeFilter === 'warm') canvas.classList.add('tone-warm');
+      if (activeFilter === 'bw') canvas.classList.add('tone-bw');
     }
 
-    function drawCatEar(x, y, size) {
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.fillStyle = '#222';
-      ctx.beginPath();
-      ctx.moveTo(-size * 0.6, 0);
-      ctx.lineTo(0, -size * 1.1);
-      ctx.lineTo(size * 0.6, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = '#ff85b3';
-      ctx.beginPath();
-      ctx.moveTo(-size * 0.35, -size * 0.05);
-      ctx.lineTo(0, -size * 0.78);
-      ctx.lineTo(size * 0.35, -size * 0.05);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-
-    // 5. Selección de filtros y modos
+    // 3. Controles de UI
     document.querySelectorAll('.filter-chip').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.filter-chip').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         activeFilter = btn.dataset.filter;
+        updateActiveFilter();
       });
     });
 
     flipBtn.addEventListener('click', () => {
       facingMode = facingMode === 'user' ? 'environment' : 'user';
-      startCamera();
+      canvas.classList.toggle('rear-cam', facingMode === 'environment');
+      JEELIZFACEFILTER.destroy().then(() => startJeeliz());
     });
 
     modePhoto.addEventListener('click', () => {
@@ -504,41 +484,62 @@
       shutterBtn.classList.add('video-mode');
     });
 
-    // 6. Captura en memoria RAM (Cero archivos en el teléfono)
-    shutterBtn.addEventListener('click', () => {
+    // 4. Captura de Foto y Video 3D en RAM (Cero guardado en teléfono)
+    shutterBtn.addEventListener('click', async () => {
       if (captureMode === 'photo') {
-        canvas.toBlob(blob => {
+        // Volcar canvas WebGL a un canvas 2D respetando el espejo y filtro de color
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = canvas.width;
+        tempCanvas.height = canvas.height;
+        const tctx = tempCanvas.getContext('2d');
+
+        if (activeFilter === 'beauty') tctx.filter = 'brightness(1.08) contrast(1.03) saturate(1.12)';
+        if (activeFilter === 'warm') tctx.filter = 'sepia(0.24) saturate(1.32) brightness(1.05)';
+        if (activeFilter === 'bw') tctx.filter = 'grayscale(1) contrast(1.22)';
+
+        if (facingMode === 'user') {
+          tctx.translate(tempCanvas.width, 0);
+          tctx.scale(-1, 1);
+        }
+        tctx.drawImage(canvas, 0, 0);
+
+        tempCanvas.toBlob(blob => {
           capturedBlob = blob;
           capturedType = 'image/jpeg';
           showPreview();
-        }, 'image/jpeg', 0.9);
+        }, 'image/jpeg', 0.92);
       } else {
         if (!isRecording) {
-          startVideoRecording();
+          await startVideoRecording();
         } else {
           stopVideoRecording();
         }
       }
     });
 
-    function startVideoRecording() {
+    async function startVideoRecording() {
       recordedChunks = [];
-      // Combinar pista del canvas filtrado + micrófono del stream
-      const canvasStream = canvas.captureStream(30);
-      const audioTracks = currentStream.getAudioTracks();
-      if (audioTracks.length > 0) {
-        canvasStream.addTrack(audioTracks[0]);
+      const stream = canvas.captureStream(30);
+      try {
+        audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        audioStream.getAudioTracks().forEach(t => stream.addTrack(t));
+      } catch (e) {
+        console.warn('Grabando video sin micrófono');
       }
 
       const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
         ? 'video/webm;codecs=vp9,opus'
         : 'video/webm';
 
-      mediaRecorder = new MediaRecorder(canvasStream, { mimeType: mime });
+      mediaRecorder = new MediaRecorder(stream, { mimeType: mime });
       mediaRecorder.ondataavailable = e => {
         if (e.data && e.data.size > 0) recordedChunks.push(e.data);
       };
       mediaRecorder.onstop = () => {
+        if (audioStream) {
+          audioStream.getTracks().forEach(t => t.stop());
+          audioStream = null;
+        }
         capturedBlob = new Blob(recordedChunks, { type: 'video/webm' });
         capturedType = 'video/webm';
         showPreview();
@@ -549,7 +550,7 @@
       shutterBtn.classList.add('recording');
       recDot.style.display = 'inline-block';
       recSeconds = 0;
-      statusText.textContent = "00:00";
+      statusText.textContent = '00:00';
       recTimer = setInterval(() => {
         recSeconds++;
         const mins = String(Math.floor(recSeconds / 60)).padStart(2, '0');
@@ -565,10 +566,9 @@
       clearInterval(recTimer);
       shutterBtn.classList.remove('recording');
       recDot.style.display = 'none';
-      statusText.textContent = "Filtros IA listos ✨";
+      statusText.textContent = 'Motor 3D listo ✨';
     }
 
-    // 7. Vista previa volátil y envío al chat padre
     function showPreview() {
       previewContent.innerHTML = '';
       const tempUrl = URL.createObjectURL(capturedBlob);
@@ -598,7 +598,6 @@
       const reader = new FileReader();
       reader.onloadend = () => {
         const base64Data = reader.result.split(',')[1];
-        // Si está abierto dentro del chat, envía por postMessage en RAM
         if (window.parent && window.parent !== window) {
           window.parent.postMessage({
             source: 'NARA_CAMARA_STUDIO',
@@ -606,7 +605,7 @@
             base64: base64Data
           }, '*');
         } else {
-          alert('¡Captura lista en memoria RAM! (Cero archivos guardados en tu teléfono). Cuando lo conectemos al chat, este botón lo enviará directo a Drive y Telegram.');
+          alert('¡Captura 3D lista en memoria RAM! (Cero rastro en tu galería).');
         }
         capturedBlob = null;
         previewContent.innerHTML = '';
@@ -615,9 +614,7 @@
       reader.readAsDataURL(capturedBlob);
     });
 
-    // Arrancar
-    initFaceAI();
-    startCamera();
+    window.addEventListener('load', startJeeliz);
   </script>
 </body>
 </html>
