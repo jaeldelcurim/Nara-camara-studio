@@ -24,14 +24,12 @@
       background: #050505;
     }
 
-    /* Canvas donde Snap Camera Kit renderiza el video y los lentes */
     canvas#snapCanvas {
       width: 100%;
       height: 100%;
       object-fit: cover;
     }
 
-    /* Barra superior */
     .top-bar {
       position: absolute;
       top: 0; left: 0; right: 0;
@@ -72,7 +70,6 @@
     }
     .icon-btn:active { transform: scale(0.92); }
 
-    /* Controles inferiores */
     .bottom-controls {
       position: absolute;
       bottom: 0; left: 0; right: 0;
@@ -85,7 +82,6 @@
       z-index: 10;
     }
 
-    /* Carrusel con íconos reales de Snapchat Lenses */
     .lenses-carousel {
       display: flex;
       align-items: center;
@@ -153,7 +149,6 @@
       border-radius: 24px;
     }
 
-    /* Vista previa volátil en RAM */
     #previewModal {
       position: fixed; inset: 0;
       background: #000;
@@ -233,7 +228,7 @@
       bootstrapCameraKit,
       createMediaStreamSource,
       Transform2D
-    } from "https://esm.sh/@snap/camera-kit@1.3.0";
+    } from "https://cdn.jsdelivr.net/npm/@snap/camera-kit@1.3.0/+esm";
 
     const API_TOKEN = "eyJhbGciOiJIUzI1NiIsImtpZCI6IkNhbnZhc1MyU0hNQUNQcm9kIiwidHlwIjoiSldUIn0.eyJhdWQiOiJjYW52YXMtY2FudmFzYXBpIiwiaXNzIjoiY2FudmFzLXMyc3Rva2VuIiwibmJmIjoxNzk2NDQ4NzA4LCJzdWIiOiJlY2Q1MDdjOC05MGZlLTQwOWEtYWJjNC1hYTA2NjAyODhhZjV-U1RBR0lOR340MjIxYWNjMy1iYjM4LTQ4ZGUtOTQyMi0xMjA3NzhmZWM5YjAifQ.W5OdIJZcIX5yIbZe3CxfRCei49HVQjmSVmmyiiKi448";
     const LENS_GROUP_ID = "a83d7139-c86d-4fc8-96a4-6cdf41bbd4a0";
@@ -276,19 +271,17 @@
 
         await bindCameraStream();
 
-        // Cargar los lentes oficiales de Snapchat del Lens Group
         const { lenses } = await cameraKit.lensRepository.loadLensGroups([LENS_GROUP_ID]);
         loadedLenses = lenses || [];
         renderLensesCarousel(loadedLenses);
 
-        // Activar automáticamente el primer lente disponible si existe
         if (loadedLenses.length > 0) {
           await selectLens(loadedLenses[0].id);
         }
         statusText.textContent = "Snap AR listo 🔒";
       } catch (err) {
         console.error(err);
-        statusText.textContent = "Error al iniciar Snap AR: " + (err.message || err);
+        statusText.textContent = "Error Snap AR: " + (err.message || err);
       }
     }
 
