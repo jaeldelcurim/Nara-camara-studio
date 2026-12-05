@@ -3,13 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Estudio de Cámara 3D</title>
-  <!-- Librerías oficiales Jeeliz FaceFilter + Three.js -->
-  <script src="https://cdn.jsdelivr.net/gh/jeeliz/jeelizFaceFilter@master/dist/jeelizFaceFilter.js"></script>
-  <script src="https://cdn.jsdelivr.net/gh/jeeliz/jeelizFaceFilter@master/libs/three/v112/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/gh/jeeliz/jeelizFaceFilter@master/helpers/JeelizResizer.js"></script>
-  <script src="https://cdn.jsdelivr.net/gh/jeeliz/jeelizFaceFilter@master/helpers/JeelizThreeHelper.js"></script>
-
+  <title>Nara Cámara Studio — Snap AR</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
     body {
@@ -27,24 +21,15 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background: #0a0a0a;
+      background: #050505;
     }
 
-    /* Canvas WebGL de Jeeliz + Three.js */
-    #jeeFaceFilterCanvas {
+    /* Canvas donde Snap Camera Kit renderiza el video y los lentes */
+    canvas#snapCanvas {
       width: 100%;
       height: 100%;
       object-fit: cover;
-      transform: scaleX(-1); /* Modo espejo natural */
     }
-    #jeeFaceFilterCanvas.rear-cam {
-      transform: scaleX(1);
-    }
-
-    /* Filtros de color CSS aplicados en tiempo real */
-    .tone-beauty { filter: brightness(1.08) contrast(1.03) saturate(1.12); }
-    .tone-warm   { filter: sepia(0.24) saturate(1.32) brightness(1.05); }
-    .tone-bw     { filter: grayscale(1) contrast(1.22); }
 
     /* Barra superior */
     .top-bar {
@@ -91,7 +76,7 @@
     .bottom-controls {
       position: absolute;
       bottom: 0; left: 0; right: 0;
-      padding: 14px 10px 26px;
+      padding: 12px 10px 26px;
       background: linear-gradient(to top, rgba(0,0,0,0.88) 65%, transparent);
       display: flex;
       flex-direction: column;
@@ -100,31 +85,44 @@
       z-index: 10;
     }
 
-    .filters-strip {
+    /* Carrusel con íconos reales de Snapchat Lenses */
+    .lenses-carousel {
       display: flex;
-      gap: 10px;
+      align-items: center;
+      gap: 12px;
       overflow-x: auto;
       max-width: 100%;
-      padding: 4px 12px;
+      padding: 4px 16px;
       scrollbar-width: none;
     }
-    .filters-strip::-webkit-scrollbar { display: none; }
+    .lenses-carousel::-webkit-scrollbar { display: none; }
 
-    .filter-chip {
+    .lens-item {
       flex: 0 0 auto;
-      background: rgba(255,255,255,0.14);
-      border: 1.5px solid transparent;
-      color: #fff;
-      padding: 7px 14px;
-      border-radius: 20px;
-      font-size: 13px;
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      border: 2.5px solid rgba(255,255,255,0.35);
+      background: rgba(255,255,255,0.12);
+      overflow: hidden;
       cursor: pointer;
-      transition: 0.2s;
-    }
-    .filter-chip.active {
-      background: rgba(255, 77, 148, 0.35);
-      border-color: #ff4d94;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.2s, border-color 0.2s;
+      font-size: 11px;
       font-weight: 600;
+      color: #fff;
+    }
+    .lens-item img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .lens-item.active {
+      transform: scale(1.14);
+      border-color: #fffc00;
+      box-shadow: 0 0 12px rgba(255, 252, 0, 0.55);
     }
 
     .mode-switch {
@@ -138,13 +136,13 @@
       background: none; border: none; color: rgba(255,255,255,0.55);
       cursor: pointer; padding: 4px 8px;
     }
-    .mode-btn.active { color: #ff4d94; border-bottom: 2px solid #ff4d94; }
+    .mode-btn.active { color: #fffc00; border-bottom: 2px solid #fffc00; }
 
     #shutterBtn {
       width: 72px; height: 72px;
       border-radius: 50%;
       border: 4px solid #fff;
-      background: rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.22);
       cursor: pointer;
       transition: 0.2s;
     }
@@ -155,7 +153,7 @@
       border-radius: 24px;
     }
 
-    /* Vista previa en RAM */
+    /* Vista previa volátil en RAM */
     #previewModal {
       position: fixed; inset: 0;
       background: #000;
@@ -198,26 +196,19 @@
 <body>
 
   <div id="stage">
-    <canvas id="jeeFaceFilterCanvas"></canvas>
+    <canvas id="snapCanvas"></canvas>
 
     <div class="top-bar">
       <div class="badge">
         <span class="rec-dot" id="recDot"></span>
-        <span id="statusText">Cargando motor 3D...</span>
+        <span id="statusText">Conectando Snapchat AR...</span>
       </div>
       <button class="icon-btn" id="flipBtn" title="Voltear cámara">🔄</button>
     </div>
 
     <div class="bottom-controls">
-      <div class="filters-strip" id="filtersStrip">
-        <button class="filter-chip active" data-filter="none">Normal</button>
-        <button class="filter-chip" data-filter="dog">🐶 Perrito 3D</button>
-        <button class="filter-chip" data-filter="bunny">🐰 Conejita 3D</button>
-        <button class="filter-chip" data-filter="crown">👑 Corona 3D</button>
-        <button class="filter-chip" data-filter="glasses">😎 Lentes 3D</button>
-        <button class="filter-chip" data-filter="beauty">✨ Belleza</button>
-        <button class="filter-chip" data-filter="warm">🌅 Dorado</button>
-        <button class="filter-chip" data-filter="bw">🎬 Cine B/N</button>
+      <div class="lenses-carousel" id="lensesCarousel">
+        <div class="lens-item active" data-lens-id="none">Normal</div>
       </div>
 
       <div class="mode-switch">
@@ -237,26 +228,35 @@
     </div>
   </div>
 
-  <script>
-    const canvas = document.getElementById('jeeFaceFilterCanvas');
-    const statusText = document.getElementById('statusText');
-    const recDot = document.getElementById('recDot');
-    const flipBtn = document.getElementById('flipBtn');
-    const shutterBtn = document.getElementById('shutterBtn');
-    const modePhoto = document.getElementById('modePhoto');
-    const modeVideo = document.getElementById('modeVideo');
-    const previewModal = document.getElementById('previewModal');
-    const previewContent = document.getElementById('previewContent');
-    const discardBtn = document.getElementById('discardBtn');
-    const sendBtn = document.getElementById('sendBtn');
+  <script type="module">
+    import {
+      bootstrapCameraKit,
+      createMediaStreamSource,
+      Transform2D
+    } from "https://esm.sh/@snap/camera-kit@1.3.0";
 
-    let THREECAMERA = null;
-    let faceObj3D = null;
-    let meshes = {};
-    let tongueMesh = null;
-    let activeFilter = 'none';
-    let facingMode = 'user';
-    let captureMode = 'photo';
+    const API_TOKEN = "eyJhbGciOiJIUzI1NiIsImtpZCI6IkNhbnZhc1MyU0hNQUNQcm9kIiwidHlwIjoiSldUIn0.eyJhdWQiOiJjYW52YXMtY2FudmFzYXBpIiwiaXNzIjoiY2FudmFzLXMyc3Rva2VuIiwibmJmIjoxNzk2NDQ4NzA4LCJzdWIiOiJlY2Q1MDdjOC05MGZlLTQwOWEtYWJjNC1hYTA2NjAyODhhZjV-U1RBR0lOR340MjIxYWNjMy1iYjM4LTQ4ZGUtOTQyMi0xMjA3NzhmZWM5YjAifQ.W5OdIJZcIX5yIbZe3CxfRCei49HVQjmSVmmyiiKi448";
+    const LENS_GROUP_ID = "a83d7139-c86d-4fc8-96a4-6cdf41bbd4a0";
+
+    const liveCanvas = document.getElementById("snapCanvas");
+    const statusText = document.getElementById("statusText");
+    const recDot = document.getElementById("recDot");
+    const flipBtn = document.getElementById("flipBtn");
+    const shutterBtn = document.getElementById("shutterBtn");
+    const modePhoto = document.getElementById("modePhoto");
+    const modeVideo = document.getElementById("modeVideo");
+    const lensesCarousel = document.getElementById("lensesCarousel");
+    const previewModal = document.getElementById("previewModal");
+    const previewContent = document.getElementById("previewContent");
+    const discardBtn = document.getElementById("discardBtn");
+    const sendBtn = document.getElementById("sendBtn");
+
+    let cameraKit = null;
+    let session = null;
+    let mediaStream = null;
+    let facingMode = "user";
+    let loadedLenses = [];
+    let captureMode = "photo";
     let isRecording = false;
     let mediaRecorder = null;
     let recordedChunks = [];
@@ -264,297 +264,161 @@
     let recSeconds = 0;
     let capturedBlob = null;
     let capturedType = null;
-    let audioStream = null;
 
-    // 1. Construir modelos 3D estilizados en Three.js
-    function build3DModels(threeStuffs) {
-      faceObj3D = threeStuffs.faceObject;
+    async function initSnapStudio() {
+      try {
+        cameraKit = await bootstrapCameraKit({ apiToken: API_TOKEN });
+        session = await cameraKit.createSession({ liveRenderTarget: liveCanvas });
 
-      // Iluminación 3D realista para dar volumen y brillo
-      const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
-      const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
-      dirLight.position.set(0.5, 1.2, 1.5);
-      threeStuffs.scene.add(ambientLight);
-      threeStuffs.scene.add(dirLight);
+        session.events.addEventListener("error", (event) => {
+          console.error("Camera Kit error:", event.detail);
+        });
 
-      // --- MODELO 1: PERRITO 3D (Orejas caídas + Hocico + Lengua al abrir boca) ---
-      const dogGroup = new THREE.Group();
-      const furMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.6 });
-      const innerEarMat = new THREE.MeshStandardMaterial({ color: 0xd2a679, roughness: 0.7 });
-      const noseMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a, roughness: 0.2, metalness: 0.3 });
-      const tongueMat = new THREE.MeshStandardMaterial({ color: 0xff5c8a, roughness: 0.4 });
+        await bindCameraStream();
 
-      [-1, 1].forEach(side => {
-        const earPivot = new THREE.Group();
-        earPivot.position.set(side * 0.56, 0.52, -0.05);
-        earPivot.rotation.z = side * -0.35;
+        // Cargar los lentes oficiales de Snapchat del Lens Group
+        const { lenses } = await cameraKit.lensRepository.loadLensGroups([LENS_GROUP_ID]);
+        loadedLenses = lenses || [];
+        renderLensesCarousel(loadedLenses);
 
-        const earGeom = new THREE.SphereGeometry(0.24, 24, 24);
-        earGeom.scale(0.65, 1.45, 0.35);
-        const ear = new THREE.Mesh(earGeom, furMat);
-        ear.position.set(side * 0.08, -0.22, 0);
-
-        const inner = new THREE.Mesh(earGeom, innerEarMat);
-        inner.scale.set(0.75, 0.85, 0.8);
-        inner.position.set(side * 0.08, -0.22, 0.03);
-
-        earPivot.add(ear);
-        earPivot.add(inner);
-        dogGroup.add(earPivot);
-      });
-
-      const dogNose = new THREE.Mesh(new THREE.SphereGeometry(0.11, 24, 24), noseMat);
-      dogNose.scale.set(1.25, 0.85, 0.9);
-      dogNose.position.set(0, -0.06, 0.58);
-      dogGroup.add(dogNose);
-
-      const tongueGeom = new THREE.BoxGeometry(0.16, 0.24, 0.04);
-      tongueMesh = new THREE.Mesh(tongueGeom, tongueMat);
-      tongueMesh.position.set(0, -0.36, 0.52);
-      tongueMesh.rotation.x = 0.25;
-      tongueMesh.visible = false;
-      dogGroup.add(tongueMesh);
-
-      dogGroup.visible = false;
-      faceObj3D.add(dogGroup);
-      meshes.dog = dogGroup;
-
-      // --- MODELO 2: CONEJITA 3D ESCULPIDA ---
-      const bunnyGroup = new THREE.Group();
-      const whiteFur = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
-      const pinkInner = new THREE.MeshStandardMaterial({ color: 0xff8fb8, roughness: 0.5 });
-
-      [-1, 1].forEach(side => {
-        const earGroup = new THREE.Group();
-        earGroup.position.set(side * 0.26, 0.62, -0.05);
-        earGroup.rotation.z = side * -0.18;
-
-        const outerGeom = new THREE.SphereGeometry(0.16, 24, 24);
-        outerGeom.scale(0.85, 2.35, 0.42);
-        const outerEar = new THREE.Mesh(outerGeom, whiteFur);
-        outerEar.position.y = 0.34;
-
-        const innerEar = new THREE.Mesh(outerGeom, pinkInner);
-        innerEar.scale.set(0.58, 0.78, 0.6);
-        innerEar.position.set(0, 0.32, 0.045);
-
-        earGroup.add(outerEar);
-        earGroup.add(innerEar);
-        bunnyGroup.add(earGroup);
-      });
-
-      const bunnyNose = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 20), pinkInner);
-      bunnyNose.scale.set(1.2, 0.85, 0.85);
-      bunnyNose.position.set(0, -0.06, 0.58);
-      bunnyGroup.add(bunnyNose);
-
-      bunnyGroup.visible = false;
-      faceObj3D.add(bunnyGroup);
-      meshes.bunny = bunnyGroup;
-
-      // --- MODELO 3: CORONA 3D DORADA CON GEMAS ---
-      const crownGroup = new THREE.Group();
-      const goldMat = new THREE.MeshStandardMaterial({ color: 0xffd700, metalness: 0.75, roughness: 0.25 });
-      const gemMat = new THREE.MeshStandardMaterial({ color: 0xff2a85, metalness: 0.3, roughness: 0.1 });
-
-      const baseRing = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 0.14, 32, 1, true), goldMat);
-      baseRing.material.side = THREE.DoubleSide;
-      crownGroup.add(baseRing);
-
-      const peaks = 5;
-      for (let i = 0; i < peaks; i++) {
-        const ang = (i / peaks) * Math.PI * 2;
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.22, 16), goldMat);
-        cone.position.set(Math.sin(ang) * 0.34, 0.16, Math.cos(ang) * 0.34);
-        crownGroup.add(cone);
-
-        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), gemMat);
-        gem.position.set(Math.sin(ang) * 0.35, 0.02, Math.cos(ang) * 0.35);
-        crownGroup.add(gem);
+        // Activar automáticamente el primer lente disponible si existe
+        if (loadedLenses.length > 0) {
+          await selectLens(loadedLenses[0].id);
+        }
+        statusText.textContent = "Snap AR listo 🔒";
+      } catch (err) {
+        console.error(err);
+        statusText.textContent = "Error al iniciar Snap AR: " + (err.message || err);
       }
-
-      crownGroup.position.set(0, 0.68, 0.05);
-      crownGroup.rotation.x = 0.18;
-      crownGroup.visible = false;
-      faceObj3D.add(crownGroup);
-      meshes.crown = crownGroup;
-
-      // --- MODELO 4: LENTES GLAM 3D ---
-      const glassesGroup = new THREE.Group();
-      const frameMat = new THREE.MeshStandardMaterial({ color: 0x111111, metalness: 0.6, roughness: 0.2 });
-      const lensMat = new THREE.MeshStandardMaterial({
-        color: 0x220033, metalness: 0.85, roughness: 0.1, transparent: true, opacity: 0.82
-      });
-
-      [-1, 1].forEach(side => {
-        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 16, 32), frameMat);
-        rim.scale.set(1.15, 0.88, 1);
-        rim.position.set(side * 0.23, 0.14, 0.48);
-
-        const glass = new THREE.Mesh(new THREE.CircleGeometry(0.175, 32), lensMat);
-        glass.scale.set(1.15, 0.88, 1);
-        glass.position.set(side * 0.23, 0.14, 0.485);
-
-        glassesGroup.add(rim);
-        glassesGroup.add(glass);
-      });
-
-      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.025, 0.025), frameMat);
-      bridge.position.set(0, 0.16, 0.49);
-      glassesGroup.add(bridge);
-
-      glassesGroup.visible = false;
-      faceObj3D.add(glassesGroup);
-      meshes.glasses = glassesGroup;
     }
 
-    // 2. Inicializar motor Jeeliz FaceFilter
-    function startJeeliz() {
-      JeelizResizer.size_canvas({
-        canvasId: 'jeeFaceFilterCanvas',
-        callback: function(isError, bestVideoSettings) {
-          bestVideoSettings.facingMode = facingMode;
-          JEELIZFACEFILTER.init({
-            canvasId: 'jeeFaceFilterCanvas',
-            NNCPath: 'https://cdn.jsdelivr.net/gh/jeeliz/jeelizFaceFilter@master/neuralNets/',
-            videoSettings: bestVideoSettings,
-            followZRot: true,
-            callbackReady: function(errCode, spec) {
-              if (errCode) {
-                statusText.textContent = 'Error de cámara (' + errCode + ')';
-                return;
-              }
-              const threeStuffs = JeelizThreeHelper.init(spec, function(faceIndex, isDetected) {});
-              THREECAMERA = JeelizThreeHelper.create_camera();
-              build3DModels(threeStuffs);
-              updateActiveFilter();
-              statusText.textContent = 'Motor 3D listo ✨';
-            },
-            callbackTrack: function(detectState) {
-              // Abrir lengua del perrito si abres la boca
-              if (tongueMesh && activeFilter === 'dog') {
-                tongueMesh.visible = detectState.expressions[0] > 0.45;
-              }
-              JeelizThreeHelper.render(detectState, THREECAMERA);
-            }
-          });
+    async function bindCameraStream() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+      }
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: facingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: true
+      });
+
+      const source = createMediaStreamSource(mediaStream, {
+        cameraType: facingMode === "user" ? "front" : "back",
+        disableSourceAudio: false
+      });
+
+      await session.setSource(source);
+      if (facingMode === "user") {
+        source.setTransform(Transform2D.MirrorX);
+      }
+      await session.play();
+    }
+
+    function renderLensesCarousel(lenses) {
+      lensesCarousel.innerHTML = `<div class="lens-item" data-lens-id="none">Normal</div>`;
+      lenses.forEach(lens => {
+        const div = document.createElement("div");
+        div.className = "lens-item";
+        div.dataset.lensId = lens.id;
+        div.title = lens.name || "Lente Snapchat";
+        if (lens.iconUrl) {
+          const img = document.createElement("img");
+          img.src = lens.iconUrl;
+          img.alt = lens.name || "Lens";
+          div.appendChild(img);
+        } else {
+          div.textContent = (lens.name || "AR").slice(0, 6);
         }
+        lensesCarousel.appendChild(div);
+      });
+
+      lensesCarousel.querySelectorAll(".lens-item").forEach(item => {
+        item.addEventListener("click", () => selectLens(item.dataset.lensId));
       });
     }
 
-    function updateActiveFilter() {
-      Object.keys(meshes).forEach(k => {
-        if (meshes[k]) meshes[k].visible = (k === activeFilter);
+    async function selectLens(lensId) {
+      lensesCarousel.querySelectorAll(".lens-item").forEach(el => {
+        el.classList.toggle("active", el.dataset.lensId === lensId);
       });
-      canvas.classList.remove('tone-beauty', 'tone-warm', 'tone-bw');
-      if (activeFilter === 'beauty') canvas.classList.add('tone-beauty');
-      if (activeFilter === 'warm') canvas.classList.add('tone-warm');
-      if (activeFilter === 'bw') canvas.classList.add('tone-bw');
+
+      if (lensId === "none") {
+        await session.removeLens();
+        return;
+      }
+      const target = loadedLenses.find(l => l.id === lensId);
+      if (target) {
+        await session.applyLens(target);
+      }
     }
 
-    // 3. Controles de UI
-    document.querySelectorAll('.filter-chip').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.filter-chip').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        activeFilter = btn.dataset.filter;
-        updateActiveFilter();
-      });
+    flipBtn.addEventListener("click", async () => {
+      facingMode = facingMode === "user" ? "environment" : "user";
+      await bindCameraStream();
     });
 
-    flipBtn.addEventListener('click', () => {
-      facingMode = facingMode === 'user' ? 'environment' : 'user';
-      canvas.classList.toggle('rear-cam', facingMode === 'environment');
-      JEELIZFACEFILTER.destroy().then(() => startJeeliz());
-    });
-
-    modePhoto.addEventListener('click', () => {
+    modePhoto.addEventListener("click", () => {
       if (isRecording) return;
-      captureMode = 'photo';
-      modePhoto.classList.add('active');
-      modeVideo.classList.remove('active');
-      shutterBtn.classList.remove('video-mode');
+      captureMode = "photo";
+      modePhoto.classList.add("active");
+      modeVideo.classList.remove("active");
+      shutterBtn.classList.remove("video-mode");
     });
 
-    modeVideo.addEventListener('click', () => {
+    modeVideo.addEventListener("click", () => {
       if (isRecording) return;
-      captureMode = 'video';
-      modeVideo.classList.add('active');
-      modePhoto.classList.remove('active');
-      shutterBtn.classList.add('video-mode');
+      captureMode = "video";
+      modeVideo.classList.add("active");
+      modePhoto.classList.remove("active");
+      shutterBtn.classList.add("video-mode");
     });
 
-    // 4. Captura de Foto y Video 3D en RAM (Cero guardado en teléfono)
-    shutterBtn.addEventListener('click', async () => {
-      if (captureMode === 'photo') {
-        // Volcar canvas WebGL a un canvas 2D respetando el espejo y filtro de color
-        const tempCanvas = document.createElement('canvas');
-        tempCanvas.width = canvas.width;
-        tempCanvas.height = canvas.height;
-        const tctx = tempCanvas.getContext('2d');
-
-        if (activeFilter === 'beauty') tctx.filter = 'brightness(1.08) contrast(1.03) saturate(1.12)';
-        if (activeFilter === 'warm') tctx.filter = 'sepia(0.24) saturate(1.32) brightness(1.05)';
-        if (activeFilter === 'bw') tctx.filter = 'grayscale(1) contrast(1.22)';
-
-        if (facingMode === 'user') {
-          tctx.translate(tempCanvas.width, 0);
-          tctx.scale(-1, 1);
-        }
-        tctx.drawImage(canvas, 0, 0);
-
-        tempCanvas.toBlob(blob => {
+    shutterBtn.addEventListener("click", () => {
+      if (captureMode === "photo") {
+        liveCanvas.toBlob(blob => {
           capturedBlob = blob;
-          capturedType = 'image/jpeg';
+          capturedType = "image/jpeg";
           showPreview();
-        }, 'image/jpeg', 0.92);
+        }, "image/jpeg", 0.92);
       } else {
         if (!isRecording) {
-          await startVideoRecording();
+          startVideoRecording();
         } else {
           stopVideoRecording();
         }
       }
     });
 
-    async function startVideoRecording() {
+    function startVideoRecording() {
       recordedChunks = [];
-      const stream = canvas.captureStream(30);
-      try {
-        audioStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        audioStream.getAudioTracks().forEach(t => stream.addTrack(t));
-      } catch (e) {
-        console.warn('Grabando video sin micrófono');
+      const canvasStream = liveCanvas.captureStream(30);
+      if (mediaStream) {
+        mediaStream.getAudioTracks().forEach(t => canvasStream.addTrack(t));
       }
 
-      const mime = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
-        ? 'video/webm;codecs=vp9,opus'
-        : 'video/webm';
+      const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9,opus")
+        ? "video/webm;codecs=vp9,opus"
+        : "video/webm";
 
-      mediaRecorder = new MediaRecorder(stream, { mimeType: mime });
+      mediaRecorder = new MediaRecorder(canvasStream, { mimeType: mime });
       mediaRecorder.ondataavailable = e => {
         if (e.data && e.data.size > 0) recordedChunks.push(e.data);
       };
       mediaRecorder.onstop = () => {
-        if (audioStream) {
-          audioStream.getTracks().forEach(t => t.stop());
-          audioStream = null;
-        }
-        capturedBlob = new Blob(recordedChunks, { type: 'video/webm' });
-        capturedType = 'video/webm';
+        capturedBlob = new Blob(recordedChunks, { type: "video/webm" });
+        capturedType = "video/webm";
         showPreview();
       };
 
       mediaRecorder.start();
       isRecording = true;
-      shutterBtn.classList.add('recording');
-      recDot.style.display = 'inline-block';
+      shutterBtn.classList.add("recording");
+      recDot.style.display = "inline-block";
       recSeconds = 0;
-      statusText.textContent = '00:00';
+      statusText.textContent = "00:00";
       recTimer = setInterval(() => {
         recSeconds++;
-        const mins = String(Math.floor(recSeconds / 60)).padStart(2, '0');
-        const secs = String(recSeconds % 60).padStart(2, '0');
+        const mins = String(Math.floor(recSeconds / 60)).padStart(2, "0");
+        const secs = String(recSeconds % 60).padStart(2, "0");
         statusText.textContent = `${mins}:${secs}`;
       }, 1000);
     }
@@ -564,57 +428,57 @@
       mediaRecorder.stop();
       isRecording = false;
       clearInterval(recTimer);
-      shutterBtn.classList.remove('recording');
-      recDot.style.display = 'none';
-      statusText.textContent = 'Motor 3D listo ✨';
+      shutterBtn.classList.remove("recording");
+      recDot.style.display = "none";
+      statusText.textContent = "Snap AR listo 🔒";
     }
 
     function showPreview() {
-      previewContent.innerHTML = '';
+      previewContent.innerHTML = "";
       const tempUrl = URL.createObjectURL(capturedBlob);
-      if (capturedType.startsWith('image/')) {
-        const img = document.createElement('img');
+      if (capturedType.startsWith("image/")) {
+        const img = document.createElement("img");
         img.src = tempUrl;
         previewContent.appendChild(img);
       } else {
-        const vid = document.createElement('video');
+        const vid = document.createElement("video");
         vid.src = tempUrl;
         vid.controls = true;
         vid.autoplay = true;
         vid.playsInline = true;
         previewContent.appendChild(vid);
       }
-      previewModal.style.display = 'flex';
+      previewModal.style.display = "flex";
     }
 
-    discardBtn.addEventListener('click', () => {
+    discardBtn.addEventListener("click", () => {
       capturedBlob = null;
-      previewContent.innerHTML = '';
-      previewModal.style.display = 'none';
+      previewContent.innerHTML = "";
+      previewModal.style.display = "none";
     });
 
-    sendBtn.addEventListener('click', () => {
+    sendBtn.addEventListener("click", () => {
       if (!capturedBlob) return;
       const reader = new FileReader();
       reader.onloadend = () => {
-        const base64Data = reader.result.split(',')[1];
+        const base64Data = reader.result.split(",")[1];
         if (window.parent && window.parent !== window) {
           window.parent.postMessage({
-            source: 'NARA_CAMARA_STUDIO',
+            source: "NARA_CAMARA_STUDIO",
             mimeType: capturedType,
             base64: base64Data
-          }, '*');
+          }, "*");
         } else {
-          alert('¡Captura 3D lista en memoria RAM! (Cero rastro en tu galería).');
+          alert("¡Captura Snap AR lista en memoria RAM! (Cero rastro en tu galería).");
         }
         capturedBlob = null;
-        previewContent.innerHTML = '';
-        previewModal.style.display = 'none';
+        previewContent.innerHTML = "";
+        previewModal.style.display = "none";
       };
       reader.readAsDataURL(capturedBlob);
     });
 
-    window.addEventListener('load', startJeeliz);
+    initSnapStudio();
   </script>
 </body>
 </html>
